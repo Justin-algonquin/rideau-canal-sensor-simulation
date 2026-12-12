@@ -1,26 +1,52 @@
-# Rideau Canal sensor simulator
+# Rideau Canal Sensor Simulation
+Python simulator for CST8916. It sends synthetic telemetry for Dow's Lake, Fifth Avenue and NAC to Azure IoT Hub every ten seconds. The project uses Python, azure-iot-device and python-dotenv.
 
-Three Python clients send simulated measurements for Dow's Lake, Fifth Avenue and NAC to Azure IoT Hub. Each station sends one JSON message approximately every ten seconds.
+## Prerequisites and installation
+Python 3, pip, virtual environment support, Azure CLI with IoT extension, a provisioned IoT Hub and three enabled device identities (`dows-lake`, `fifth-avenue`, `nac`).
 
-## Setup and usage
-
-1. Install Python 3 and register three IoT Hub devices, one for each station.
-2. From this repository, create a virtual environment with `python -m venv .venv`, activate it and run `python -m pip install -r requirements.txt`.
-3. Copy `.env.example` to `.env`. Set `DOWS_LAKE_CONNECTION_STRING`, `FIFTH_AVENUE_CONNECTION_STRING` and `NAC_CONNECTION_STRING` locally using the corresponding devices' credentials. Keep the file private.
-4. Run `python sensor_simulator.py`. The terminal prints each message after sending it. Press Ctrl+C to disconnect.
-
-## Message format
-
-Example generated from the field definitions (illustrative values):
-
-```json
-{"location":"Fifth Avenue","timestamp":"2026-12-12T15:00:00+00:00","iceThickness":27.1,"surfaceTemperature":-1.2,"snowAccumulation":2.4,"externalTemperature":-4.3}
+```bash
+git clone https://github.com/Justin-algonquin/rideau-canal-sensor-simulation.git
+cd rideau-canal-sensor-simulation
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+chmod 600 .env
 ```
 
-The location and UTC timestamp are strings. Ice thickness and snow accumulation are numeric centimetres. Both temperatures are numeric degrees Celsius. In `sensor_simulator.py`, `LOCATIONS` defines the device variable and baseline conditions per site, `reading()` generates the payload, and `main()` connects the clients, sends messages and closes connections on exit.
+## Configuration
+Populate `.env` with the individual device connection strings from IoT Hub. Keep these private. The variables are `DOWS_LAKE_CONNECTION_STRING`, `FIFTH_AVENUE_CONNECTION_STRING`, `NAC_CONNECTION_STRING`. Never commit `.env`. To retrieve values, use the Azure portal device page or the Azure CLI `az iot hub device-identity connection-string show` with appropriate authorization. This implementation requires IoT Hub local authentication for the SAS-based connections.
+
+## Usage
+```bash
+source .venv/bin/activate
+python -u sensor_simulator.py
+```
+Run at least 30 minutes for testing; Ctrl+C stops the program. Expect one JSON message per location per cycle. Check IoT Hub metrics for incoming messages.
+
+## Code structure
+- `LOCATIONS`: maps each location to its environment variable and baseline ice/surface temperature.
+- `reading(location, ice, surface)`: creates randomized readings with UTC timestamp and rounded values.
+- `main()`: loads device connection strings, opens clients, sends JSON messages, waits for the remainder of each ten-second cycle and shuts clients down on exit.
+- `requirements.txt`: Azure IoT SDK and dotenv dependencies.
+
+## Sensor data format
+| Field | JSON type | Meaning |
+|---|---|---|
+| location | string | Dow's Lake, Fifth Avenue or NAC |
+| timestamp | string | ISO 8601 UTC event time |
+| iceThickness | number | cm |
+| surfaceTemperature | number | °C |
+| snowAccumulation | number | cm |
+| externalTemperature | number | °C |
+
+Illustrative message (not a captured record):
+```json
+{"location":"Dow's Lake","timestamp":"2026-12-12T18:29:50+00:00","iceThickness":34.1,"surfaceTemperature":-5.0,"snowAccumulation":2.3,"externalTemperature":-8.1}
+```
 
 ## Troubleshooting
+Missing variable: check `.env` names without printing secrets. Authentication failure: verify device enabled, correct connection string and local authentication settings. Package failure: install Python venv/pip and activate the environment. No data: verify simulator output, network, IoT Hub metrics and Stream Analytics input. After a VM restart, reactivate the environment and restart the simulator.
 
-For a missing environment variable, check its exact name and restart the process after editing the local environment. If connection fails, confirm the matching device is enabled and its credential is current. If the dashboard is empty, check IoT Hub telemetry first, then allow a full five-minute aggregation window to close.
-
-ChatGPT drafted this guide from the simulator source.
+## AI disclosure
+ChatGPT drafted the simulator and documentation and provided troubleshooting guidance. Justin configured IoT Hub, device identities, environment and execution, and verified incoming data. Review and understand the code before submission.
